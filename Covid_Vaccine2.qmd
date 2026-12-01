@@ -1,0 +1,208 @@
+---
+title: "Does the COVID-19 Vaccine Reduce Mortality?"
+author: "Lucas Yero"
+format:
+  pdf:
+    fig-pos: "H"
+    include-in-header:
+      text: |
+        \usepackage{float}
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+
+#load packages
+# ggplot2 for plots, dplyr/tidyr for data wrangling, kableExtra/knitr for tables
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(kableExtra)
+library(knitr)
+
+# Prompt:
+# The year is 2021. Now that millions of people have been vaccinated and 
+# subsequently infected by COVID, the FDA is re-investigating the efficacy of the
+# vaccine. As an analyst at the FDA, you are tasked with answering the question -
+# does the COVID vaccine reduce the mortality rate of COVID infection?
+# (We are keeping the analysis limited to this data set.)
+```
+
+```{r}
+#| label: load-data
+
+#load the data
+# Each row is one infected patient with age group, vaccine status, and outcome
+data <- read.csv("./covid_dataset.csv")
+```
+
+```{r}
+#| label: eda
+#| include: false
+
+#EDA
+# Preview the first rows and summarize each column
+head(data)
+summary(data)
+```
+
+# Introduction
+
+In 2021 millions of people were vaccinated and then infected with COVID-19. The FDA is re-investigating the vaccine's efficacy. As an FDA analyst, my question is: **does the COVID-19 vaccine reduce the mortality rate of COVID-19 infection?**
+
+![Illustration of the SARS-CoV-2 virus (Eckert & Higgins, 2020)](https://wwwn.cdc.gov/phil///PHIL_Images/23312/23312_lores.jpg){width="45%"}
+
+The dataset has `r format(nrow(data), big.mark = ",")` patients infected with COVID-19 and three variables:
+
+- *age_group*: under 50 or 50 +
+- *vaccine_status*: vaccinated or unvaccinated
+- *outcome*: survived or death
+
+The overall mortality rate is `r round(mean(data$outcome == "death") * 100, 2)`%.
+
+# Analysis
+
+## Mortality by Vaccine Status
+
+```{r}
+#| label: mortality-vaccine
+#| echo: true
+
+# Calculate the mortality rates by vaccine_status
+# Count deaths and survivals for each vaccine status
+table(data$vaccine_status, data$outcome)
+
+# Group by vaccine status, count patients and deaths, and divide for the rate
+mortality_rates_vaccine <- data %>%
+  group_by(vaccine_status) %>%
+  summarize(
+    Total = n(),
+    Deaths = sum(outcome == "death"),
+    `Mortality Rate` = Deaths / Total
+  ) %>%
+  # Format as a table with readable column names
+  kable(
+    col.names = c("Vaccine Status", "Sample Size", "Deaths", "Mortality Rate")
+  ) %>%
+  kable_classic()
+
+mortality_rates_vaccine
+```
+
+Vaccinated patients died at a higher rate (0.41%) than unvaccinated patients (0.17%). 
+
+## Mortality by Age Group
+
+```{r}
+#| label: mortality-age
+
+#mortality rate by age_group
+# Keep age and outcome, group by age, then count patients and deaths
+mortality_rate_age <- data %>%
+  select(age_group, outcome) %>%
+  group_by(age_group) %>%
+  summarize(
+    Total = n(),
+    Deaths = sum(outcome == "death"),
+    mortality_Rate = Deaths / Total
+  ) %>%
+  # Format as a table with readable column names
+  kable(
+    col.names = c("Age Group", "Sample Size", "Deaths", "Mortality Rate")
+  ) %>%
+  kable_classic()
+
+mortality_rate_age
+```
+
+Patients aged 50 and older died at a much higher rate (2.16%) than patients under 50 (0.03%).
+
+## Study Population
+
+```{r}
+#| label: fig-population
+#| fig-cap: "Study Population by Age Group and Vaccine Status"
+#| fig-alt: "Grouped bar chart of patient counts by age group and vaccine status. Under 50, unvaccinated patients (about 148,000) outnumber vaccinated patients (about 90,000). In the 50-plus group, vaccinated patients (about 27,000) far outnumber unvaccinated patients (about 3,400)."
+#| fig-width: 7
+#| fig-height: 4.5
+
+#Applications by vaccine_status, age_group
+# Count patients in each age group and vaccine status combination
+applications_vaccine_status_age <- data %>%
+  select(age_group, vaccine_status) %>%
+  group_by(age_group, vaccine_status) %>%
+  summarize(
+    Total = n()
+  )
+# Side-by-side bars comparing counts across age groups
+ggplot(applications_vaccine_status_age, aes(x = age_group, y = Total, fill = vaccine_status)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(title = "Study Population by Age and Vaccine Status", 
+       x = "Age Group", 
+       y = "Frequency",
+       fill = "Vaccine Status") +
+  theme_minimal()
+```
+
+@fig-population shows that most patients aged 50+ are vaccinated, while most patients under 50 are not. Since older patients are at much higher risk, the vaccinated group is weighted toward people more likely to die.
+
+## Mortality by Age and Vaccine Status
+
+```{r}
+#| label: mortality-age-vaccine
+#| include: false
+
+#See mortality rates broken down by vaccine_status and age_group
+# Count patients and deaths for each age/vaccine combination and calculate the rate
+mortality_rates_vaccine_status_age <- data %>%
+  group_by(age_group, vaccine_status) %>%
+  summarize(
+    Total = n(),
+    Deaths = sum(outcome == "death"),
+    mortality_Rate = Deaths / Total
+  )
+
+head(mortality_rates_vaccine_status_age)
+```
+
+```{r}
+#| label: fig-mortality
+#| fig-cap: "Mortality Rates by Age Group and Vaccine Status"
+#| fig-alt: "Grouped bar chart of mortality rates by age group and vaccine status. In the 50-plus group, unvaccinated patients have a mortality rate of about 6 percent versus about 1.7 percent for vaccinated patients. Under 50, both rates are near zero, with the vaccinated rate slightly lower."
+#| fig-width: 7
+#| fig-height: 4.5
+
+# Side-by-side bars comparing mortality rates across age groups
+ggplot(mortality_rates_vaccine_status_age, aes(x = age_group, y = mortality_Rate, fill = vaccine_status)) +
+  geom_bar(stat = "identity", position = "dodge") +
+  labs(title = "Mortality Rates by Age and Vaccine Status", 
+       x = "Age Group", 
+       y = "Mortality Rate",
+       fill = "Vaccine Status"
+       ) +
+  theme_minimal()
+```
+
+@fig-mortality shows that within each age group, vaccinated patients have a lower mortality rate. Among patients 50+, the rate drops from 5.96% for unvaccinated to 1.68% for vaccinated.
+
+# Conclusion
+
+Based on this dataset, the COVID-19 vaccine does reduce mortality. When all patients are combined, vaccinated patients appear to die more often. This is because age affects both who gets vaccinated and who dies as patients aged 50+ are much more likely to be vaccinated (@fig-population) and much more likely to die. When patients are compared within the same age group, vaccinated patients have a lower mortality rate in both groups (@fig-mortality). A trend in combined data that flips when the data is split into groups is commonly known as [Simpson's paradox](https://en.wikipedia.org/wiki/Simpson%27s_paradox).
+
+# References
+
+Eckert, A., & Higgins, D. (2020). *Ultrastructural morphology exhibited by the 2019 Novel Coronavirus (2019-nCoV)* [Illustration]. Centers for Disease Control and Prevention, Public Health Image Library. <https://wwwn.cdc.gov/phil/Details.aspx?pid=23312>
+
+# Code Appendix
+
+```{r}
+#| label: code-appendix
+#| ref.label: !expr knitr::all_labels()
+#| echo: true
+#| eval: false
+```
+---
