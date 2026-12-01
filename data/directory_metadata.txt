@@ -1,0 +1,1 @@
+This folder contains one local data file, covid_dataset.csv, used for the COVID-19 vaccine analysis. The dataset includes patient age groups, vaccination status, and health outcomes. It serves as the input data for the Quarto analysis in the folder. Also, the dataset is kept locally and excluded from the GitHub repository.
